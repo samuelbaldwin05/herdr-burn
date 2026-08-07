@@ -1,0 +1,64 @@
+# herdr-burn — live Claude Code cost/quota per pane, plus a workspace-total overlay.
+#
+# Schema verified against herdr 0.8.0-preview.2026-08-04 (herdr.dev/docs/plugins)
+# and the RawPluginManifest strings in the installed binary. See docs/attribution.md
+# and README.md for the design.
+#
+# NOTE on keybindings: herdr plugins CANNOT declare key bindings in this manifest.
+# Keys are bound by the user in their herdr config.toml, e.g.
+#
+#   [[keys.command]]
+#   key = "prefix+b"
+#   type = "plugin_action"
+#   command = "burn.settings-open"
+#   description = "herdr-burn: settings"
+#
+# The README documents the recommended bindings. This manifest only declares the
+# actions/panes those bindings target.
+
+id = "burn"
+name = "herdr-burn"
+version = "0.1.0"
+description = "Live Claude Code cost/quota per pane, with a workspace-total burn overlay."
+
+# Set to the running preview line this was verified against. Prerelease semver: an
+# installed "0.8.0-preview.<date>" satisfies ">= 0.8.0-preview", and any stable
+# 0.8.0+ satisfies it too. Do NOT bump to "0.8.0" — that would REJECT the very
+# preview builds this was verified on (0.8.0 > 0.8.0-preview in semver).
+min_herdr_version = "0.8.0-preview"
+
+platforms = ["linux", "macos", "windows"]
+
+# --- Actions -----------------------------------------------------------------
+# Invoked via `herdr plugin action invoke burn.<id>` or a user key binding.
+# Commands are argv arrays (no shell expansion). Filled in at Milestone 3.
+
+[[actions]]
+id = "setup"
+title = "herdr-burn: install statusLine reporter"
+contexts = ["workspace"]
+command = ["python", "src/install_statusline.py", "install"]
+
+[[actions]]
+id = "teardown"
+title = "herdr-burn: uninstall statusLine reporter"
+contexts = ["workspace"]
+command = ["python", "src/install_statusline.py", "uninstall"]
+
+# --- Panes -------------------------------------------------------------------
+# Terminal UI entrypoints. `id` here is the entrypoint id (HERDR_PLUGIN_ENTRYPOINT_ID).
+# Filled in at Milestones 4 (settings) and 5 (overlay).
+
+[[panes]]
+id = "settings"
+title = "herdr-burn settings"
+placement = "popup"
+width = "70%"
+height = "60%"
+command = ["python", "src/settings_tui.py"]
+
+[[panes]]
+id = "workspace"
+title = "herdr-burn workspace total"
+placement = "overlay"
+command = ["python", "src/workspace.py"]

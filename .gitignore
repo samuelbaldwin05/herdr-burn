@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# herdr runtime state must NEVER be committed. herdr injects these dirs at
+# runtime (HERDR_PLUGIN_STATE_DIR / HERDR_PLUGIN_CONFIG_DIR); nothing generated
+# there belongs in the managed checkout.
+state/
+*.state
+*.offset
+
+# Backups the installer makes of the user's Claude settings
+*.bak
+settings.json.bak*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
