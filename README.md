@@ -25,7 +25,10 @@ Two cost modes:
   rolling limit window consumed plus token volume.
 - **auto** — detect where possible, else fall back to a configured default.
 
-Everything is local. **No network calls, ever.**
+The reporter is **fully local — it never touches the network.** The only
+networked command is the opt-in `herdr-burn --update-rates`, which you run (or
+schedule) yourself to refresh the price/context table; see **Keeping rates
+current** below.
 
 ## How it works (and why)
 
@@ -48,41 +51,81 @@ Declare-and-BYO — herdr does **not** install these:
 
 ## Install
 
+> **herdr `0.8.0-preview` has no third-party plugin loader.** The
+> `herdr plugin install/link` and `herdr plugin action invoke` commands the
+> earlier drafts assumed do not exist in this build. Installation is manual until
+> a plugin API ships. `herdr-plugin.toml` is retained for a future loader.
+
+**1. Clone the repo:**
+
 ```
-herdr plugin install samuelbaldwin05/herdr-burn      # once published
-# or, for local development:
-herdr plugin link .
-```
-
-Then, from a herdr pane:
-
-```
-herdr plugin action invoke burn.setup                # installs the statusLine reporter
-```
-
-`burn.setup` backs up `~/.claude/settings.json` first and is reversible with
-`burn.teardown`.
-
-## Keybindings (add these yourself)
-
-herdr plugins can't bind keys from their manifest — add these to your herdr
-`config.toml`:
-
-```toml
-[[keys.command]]
-key = "prefix+b"
-type = "plugin_action"
-command = "burn.settings-open"     # opens the settings popup
-description = "herdr-burn: settings"
-
-[[keys.command]]
-key = "prefix+dollar"
-type = "plugin_action"
-command = "burn.workspace-open"    # opens the workspace burn overlay
-description = "herdr-burn: workspace total"
+git clone https://github.com/samuelbaldwin05/herdr-burn
+cd herdr-burn
 ```
 
-_(Exact action ids for the pane-openers are finalized in Milestones 4–5.)_
+**2. Run setup** — one command does everything (no manual TOML editing):
+
+```
+python src/cli.py setup
+# or add the repo's bin/ to PATH and run:  herdr-burn setup
+```
+
+`setup` (a) wires `src/report.py` into Claude Code's `statusLine` — backing up
+`~/.claude/settings.json` first — so each pane's badge recomputes on every
+assistant message, and (b) programmatically adds the `$burn` row to your herdr
+`config.toml`, validates it with `herdr config check`, and reloads the server
+(rolling back if herdr rejects it). It is idempotent.
+
+**3. Open a NEW Claude pane.** Claude reads its `statusLine` setting at session
+start, so the badge appears in newly-started sessions.
+
+That's it. Related commands:
+
+```
+herdr-burn doctor            # diagnose: is the reporter wired? is $burn in config? live badge?
+herdr-burn teardown          # reverse setup (restore settings.json, remove $burn)
+herdr-burn --settings        # choose what the badge shows + edit the sidebar layout
+herdr-burn --update-rates    # refresh pricing/context (opt-in; see below)
+```
+
+(Use `python src/cli.py <command>` if `bin/` isn't on your PATH.)
+
+## Verified herdr CLI facts (0.8.0-preview.2026-08-04)
+
+The reporter pushes badges with the real command shape (positional pane id
+first; `--source` required; token is `NAME=VALUE`; **no `--ttl-ms`**):
+
+```
+herdr pane report-metadata <PANE_ID> --source burn --token burn=<value>
+```
+
+Clear a badge with `--clear-token burn`. There is no `herdr notify` (only
+`herdr notification show`), so threshold crossings surface via the `!`/`!!`
+badge markers, which you can turn off in settings.
+
+## Keeping rates current
+
+`pricing/rates.json` holds per-model prices (USD/MTok) and context-window sizes.
+Rather than hardcode and forget, refresh it with:
+
+```
+herdr-burn --update-rates
+```
+
+Two sources, in priority order:
+
+1. **`config.rates_source_url`** — a [LiteLLM-style](https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json)
+   `model_prices_and_context_window` JSON. Refreshes **prices and context** for
+   Anthropic, OpenAI, and any other provider in the feed. Community-maintained —
+   trust it at your discretion.
+2. **Anthropic Models API** (when `ANTHROPIC_API_KEY` is set, and no source URL) —
+   refreshes **context windows only** (`max_input_tokens`). First-party and exact.
+   Anthropic publishes **no** machine-readable pricing, so prices are left as-is
+   on this path and must be maintained by hand or via source (1).
+
+Schedule it (cron / Task Scheduler / a herdr routine) for hands-off upkeep. The
+reporter always reads the local file — it never fetches — so the badge stays
+offline and fast.
 
 ## Limitations
 

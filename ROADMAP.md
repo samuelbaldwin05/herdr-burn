@@ -3,13 +3,15 @@
 ## v0.1 (in progress)
 
 - [x] M0 — repo scaffold + verified manifest schema
-- [ ] M1 — JSONL parser + pricing engine (pure, offline, tested)
-- [ ] M2 — pane-attribution spike (the load-bearing risk)
-- [ ] M3 — reversible statusLine install / uninstall actions
-- [ ] M4 — config file + settings popup (api / quota / auto modes)
-- [ ] M5 — workspace-total burn overlay
-- [ ] M6 — thresholds, polish, docs
-- [ ] M7 — end-to-end verification
+- [x] M1 — JSONL parser + pricing engine (pure, offline, tested)
+- [x] M2 — pane-attribution reporter + notes (design proven offline; live
+  `HERDR_PANE_ID` inheritance still to confirm at M7 — see `docs/attribution.md`)
+- [x] M3 — reversible statusLine install / uninstall actions
+- [x] M4 — config file + settings popup (api / quota / auto modes)
+- [x] M5 — workspace-total burn overlay
+- [x] M6 — thresholds, polish, docs
+- [ ] M7 — end-to-end verification (checklist written in `docs/verify.md`; must be
+  run live by a human against a real herdr — not yet executed)
 
 ## Explicitly out of scope for v0.1
 
