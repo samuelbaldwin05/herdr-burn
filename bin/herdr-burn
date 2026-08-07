@@ -1,0 +1,4 @@
+#!/usr/bin/env sh
+# herdr-burn launcher (Unix/macOS). Runs the CLI with your Python 3.
+HERE="$(cd "$(dirname "$0")" && pwd)"
+exec python3 "$HERE/../src/cli.py" "$@"
