@@ -36,6 +36,18 @@ def match_family(model: Optional[str], rates: dict) -> Optional[dict]:
     return None
 
 
+def context_window_for(model: Optional[str], rates: dict) -> int:
+    """Context-window size (tokens) for ``model``, for the context-% badge.
+
+    Uses the matched family's ``context`` field, else ``rates['default_context']``,
+    else 200000. Approximate by design; unknown models get the default.
+    """
+    fam = match_family(model, rates)
+    if fam and fam.get("context"):
+        return int(fam["context"])
+    return int(rates.get("default_context", 200000))
+
+
 def _record_cost(rec: dict, fam: dict) -> dict:
     """Per-bucket dollars for one priced record.
 

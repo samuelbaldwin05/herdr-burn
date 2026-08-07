@@ -1,10 +1,13 @@
 {
   "_comment": "herdr-burn pricing table. Rates are USD per MILLION tokens (the unit Anthropic publishes), converted to per-token at pricing time. Model families are matched by SUBSTRING against the lowercased model name from the transcript (e.g. 'claude-opus-4-8' -> 'opus'). Families are tried in order; first substring hit wins. An unrecognized model is priced as n/a, never guessed. Cache-read is 0.1x base input; cache-write is 1.25x for the 5-minute ephemeral tier and 2x for the 1-hour tier -- pricing these two tiers with one rate is the classic error, so they are separate columns. Verified against the claude-api pricing reference on 2026-08-06. Edit this file (or point config.pricing_table at your own copy) to update rates.",
   "unit": "usd_per_million_tokens",
+  "_context_comment": "'context' is the model's context-window size in tokens (Anthropic Models API `max_input_tokens`), used for the optional context-% badge. Refresh with `herdr-burn --update-rates` where an API key is available. Prices are USD per MTok and have no official machine-readable source — update them from the pricing page or a configured feed.",
+  "_verified": "2026-08-07 against the claude-api reference (Opus/Sonnet/Fable = 1M context; Haiku 4.5 = 200K).",
+  "default_context": 200000,
   "families": [
-    { "match": "fable",  "input": 10.0, "output": 50.0, "cache_read": 1.0,  "cache_write_5m": 12.5, "cache_write_1h": 20.0 },
-    { "match": "opus",   "input": 5.0,  "output": 25.0, "cache_read": 0.5,  "cache_write_5m": 6.25, "cache_write_1h": 10.0 },
-    { "match": "sonnet", "input": 3.0,  "output": 15.0, "cache_read": 0.3,  "cache_write_5m": 3.75, "cache_write_1h": 6.0  },
-    { "match": "haiku",  "input": 1.0,  "output": 5.0,  "cache_read": 0.1,  "cache_write_5m": 1.25, "cache_write_1h": 2.0  }
+    { "match": "fable",  "input": 10.0, "output": 50.0, "cache_read": 1.0,  "cache_write_5m": 12.5, "cache_write_1h": 20.0, "context": 1000000 },
+    { "match": "opus",   "input": 5.0,  "output": 25.0, "cache_read": 0.5,  "cache_write_5m": 6.25, "cache_write_1h": 10.0, "context": 1000000 },
+    { "match": "sonnet", "input": 3.0,  "output": 15.0, "cache_read": 0.3,  "cache_write_5m": 3.75, "cache_write_1h": 6.0,  "context": 1000000 },
+    { "match": "haiku",  "input": 1.0,  "output": 5.0,  "cache_read": 0.1,  "cache_write_5m": 1.25, "cache_write_1h": 2.0,  "context": 200000 }
   ]
 }
