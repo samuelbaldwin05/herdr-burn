@@ -1,0 +1,1 @@
+{"type":"assistant","sessionId":"s-unknown","requestId":"req-u","timestamp":"2026-08-06T22:06:00.000Z","message":{"id":"msg-u","role":"assistant","model":"claude-zeta-9-20991231","usage":{"input_tokens":500,"output_tokens":500,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}}}

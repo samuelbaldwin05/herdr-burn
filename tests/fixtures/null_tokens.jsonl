@@ -1,0 +1,4 @@
+{"type":"assistant","sessionId":"s-null","requestId":"req-n","timestamp":"2026-08-06T22:07:00.000Z","message":{"id":"msg-n","role":"assistant","model":"claude-opus-4-8","usage":{"input_tokens":null,"output_tokens":null,"cache_read_input_tokens":null,"cache_creation_input_tokens":null}}}
+{"type":"assistant","sessionId":"s-null","requestId":"req-n2","timestamp":"2026-08-06T22:07:01.000Z","message":{"id":"msg-n2","role":"assistant","model":"claude-opus-4-8","usage":{}}}
+not valid json at all
+{"type":"assistant","sessionId":"s-null","message":{"role":"assistant","model":"claude-opus-4-8"}}
