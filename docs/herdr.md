@@ -213,9 +213,9 @@ is unreferenced or never pushed. A misspelled token name fails silently.
 
 ```
 herdr plugin link <PATH>        # local checkout, --enabled / --disabled
-herdr plugin unlink <PATH>
+herdr plugin unlink <PLUGIN_ID>   # id, not a path, despite what --help says
 herdr plugin install <GITHUB>   # from GitHub
-herdr plugin uninstall
+herdr plugin uninstall <PLUGIN_ID|OWNER/REPO>   # no -y flag
 herdr plugin enable / disable
 herdr plugin list
 herdr plugin config-dir <PLUGIN_ID>
