@@ -9,7 +9,7 @@ __pycache__/
 venv/
 
 # herdr runtime state must NEVER be committed. herdr injects these dirs at
-# runtime (HERDR_PLUGIN_STATE_DIR / HERDR_PLUGIN_CONFIG_DIR); nothing generated
+# runtime state / config live under ~/.herdr-burn; nothing generated
 # there belongs in the managed checkout.
 state/
 *.state

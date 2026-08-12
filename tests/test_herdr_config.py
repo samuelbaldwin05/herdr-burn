@@ -40,6 +40,76 @@ class ComposeTestCase(unittest.TestCase):
         self.assertEqual(s, 'claude = [["state_icon", "workspace"], ["$burn"]]')
 
 
+class SpaceRowsTestCase(unittest.TestCase):
+    """The $burn_total badge on the workspace list (a separate sidebar section)."""
+
+    def _write(self, text):
+        d = tempfile.mkdtemp()
+        p = os.path.join(d, "config.toml")
+        with open(p, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        return p
+
+    def test_compose_appends_and_removes(self):
+        base = [["state_icon", "workspace"], ["branch", "git_status"]]
+        on = hc.compose_space_rows(base, True)
+        self.assertEqual(
+            on, [["state_icon", "workspace"], ["branch", "git_status"], ["$burn_total"]]
+        )
+        self.assertEqual(hc.compose_space_rows(on, False), base)
+
+    def test_compose_is_idempotent(self):
+        base = [["state_icon"], ["$burn_total"]]
+        self.assertEqual(hc.compose_space_rows(base, True), base)
+
+    def test_compose_drops_row_emptied_by_removal(self):
+        self.assertEqual(
+            hc.compose_space_rows([["workspace"], ["$burn_total"]], False),
+            [["workspace"]],
+        )
+
+    def test_serialize(self):
+        self.assertEqual(
+            hc.serialize_space_rows([["state_icon"], ["$burn_total"]]),
+            'rows = [["state_icon"], ["$burn_total"]]',
+        )
+
+    def test_write_creates_section_with_herdr_defaults(self):
+        p = self._write('[theme]\nname = "catppuccin"\n')
+        hc.write_space_burn(True, p)
+        with open(p, encoding="utf-8") as fh:
+            out = fh.read()
+        self.assertIn("[ui.sidebar.spaces]", out)
+        self.assertIn('"$burn_total"', out)
+        # never silently drop herdr's defaults off the user's workspace list
+        self.assertIn('"branch"', out)
+        self.assertIn('name = "catppuccin"', out)
+
+    @unittest.skipIf(hc.tomllib is None, "tomllib needed to read back")
+    def test_round_trip_preserves_user_rows(self):
+        p = self._write(
+            "[ui.sidebar.spaces]\n"
+            'rows = [["workspace"], ["git_status"]]\n'
+            "[ui.toast]\n"
+            'delivery = "off"\n'
+        )
+        hc.write_space_burn(True, p)
+        self.assertTrue(hc.space_burn_enabled(p))
+        self.assertEqual(
+            hc.read_space_rows(p), [["workspace"], ["git_status"], ["$burn_total"]]
+        )
+        hc.write_space_burn(False, p)
+        self.assertFalse(hc.space_burn_enabled(p))
+        self.assertEqual(hc.read_space_rows(p), [["workspace"], ["git_status"]])
+        with open(p, encoding="utf-8") as fh:
+            self.assertIn('delivery = "off"', fh.read())  # later section untouched
+
+    def test_missing_file_reports_defaults_and_disabled(self):
+        p = os.path.join(tempfile.mkdtemp(), "nope.toml")
+        self.assertEqual(hc.read_space_rows(p), hc.DEFAULT_SPACE_ROWS)
+        self.assertFalse(hc.space_burn_enabled(p))
+
+
 class RoundTripTestCase(unittest.TestCase):
     def _write(self, text):
         d = tempfile.mkdtemp()

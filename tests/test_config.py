@@ -86,8 +86,8 @@ class ConfigTestCase(unittest.TestCase):
     def test_state_and_config_dirs_prefer_env(self):
         old = dict(os.environ)
         try:
-            os.environ["HERDR_PLUGIN_CONFIG_DIR"] = os.path.join("x", "cfg")
-            os.environ["HERDR_PLUGIN_STATE_DIR"] = os.path.join("x", "state")
+            os.environ["HERDR_BURN_CONFIG_DIR"] = os.path.join("x", "cfg")
+            os.environ["HERDR_BURN_STATE_DIR"] = os.path.join("x", "state")
             self.assertTrue(config.config_dir().endswith(os.path.join("x", "cfg")))
             self.assertTrue(config.state_dir().endswith(os.path.join("x", "state")))
         finally:

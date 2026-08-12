@@ -56,12 +56,15 @@ def setup() -> int:
     inst.install()
     print("")
 
-    # 3. Sidebar row (this is what herdr-ctx makes you do by hand).
+    # 3. Sidebar rows (this is what herdr-ctx makes you do by hand). Two lists,
+    #    two metadata surfaces: $burn on the agent rows, $burn_total on the
+    #    space rows. See docs/herdr.md.
     print("Sidebar:")
     enabled = hc.read_enabled()
     if BURN not in enabled:
         enabled.append(BURN)
     print("  " + _apply_sidebar(enabled))
+    print("  workspace total: " + hc.apply_space_burn(True))
     print("")
 
     print("Done. Open a NEW Claude pane for the badge to appear")
@@ -85,7 +88,17 @@ def teardown() -> int:
         print("  " + _apply_sidebar(enabled))
     else:
         print("  $burn not present; nothing to remove")
+    if hc.space_burn_enabled():
+        print("  workspace total: " + hc.apply_space_burn(False))
+    else:
+        print("  $burn_total not present; nothing to remove")
     print("")
+
+    # Clear any token still sitting on the workspace, else the last total lingers
+    # in herdr's state until the server restarts.
+    wid = herdr.workspace_id()
+    if wid:
+        herdr.clear_workspace_metadata(wid, "burn_total")
 
     print("Done. herdr-burn is uninstalled. Your settings.json backup(s) remain in ~/.claude.")
     return 0
@@ -136,26 +149,38 @@ def doctor() -> int:
 
     # Critical: sidebar references $burn, else the badge never renders.
     enabled = hc.read_enabled()
-    if not _check("$burn in herdr sidebar rows", BURN in enabled,
+    if not _check("$burn in herdr sidebar agent rows", BURN in enabled,
                   hc.herdr_config_path()):
         fails += 1
 
     # Warnings: environment things that don't fail the install outright.
+    space_on = hc.space_burn_enabled()
+    _warn("$burn_total in herdr space rows", space_on,
+          "" if space_on else "workspace total won't render; run: herdr-burn setup")
     _warn("herdr CLI reachable", herdr.bin_path() is not None,
           herdr.bin_path() or "not on PATH / HERDR_BIN_PATH unset")
     pid = herdr.pane_id()
     _warn("running inside a herdr pane", pid is not None, pid or "HERDR_PANE_ID unset")
+    wid = herdr.workspace_id()
+    _warn("workspace id visible", wid is not None,
+          wid or "HERDR_WORKSPACE_ID unset (no workspace total)")
 
     cfg_path = config.config_path()
     _warn("config file", os.path.isfile(cfg_path), cfg_path)
 
-    # Nice-to-have: is a badge live on this pane right now?
+    # Nice-to-have: are the badges live right now?
     if pid and herdr.bin_path():
         tokens = herdr.pane_tokens(pid)
         if isinstance(tokens, dict) and tokens.get("burn"):
             _warn("live badge on this pane", True, tokens["burn"])
         else:
             _warn("live badge on this pane", False, "none yet (send a message in a new pane)")
+    if wid and herdr.bin_path():
+        wtokens = herdr.workspace_tokens(wid)
+        if isinstance(wtokens, dict) and wtokens.get("burn_total"):
+            _warn("live workspace total", True, wtokens["burn_total"])
+        else:
+            _warn("live workspace total", False, "none yet (send a message in a herdr pane)")
 
     print("")
     if fails:

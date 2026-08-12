@@ -25,7 +25,7 @@ class QuickCommandsTestCase(unittest.TestCase):
         os.environ["HOME"] = self.tmp
         os.environ["USERPROFILE"] = self.tmp
         os.environ["APPDATA"] = os.path.join(self.tmp, "AppData", "Roaming")
-        os.environ["HERDR_PLUGIN_CONFIG_DIR"] = os.path.join(self.tmp, "cfg")
+        os.environ["HERDR_BURN_CONFIG_DIR"] = os.path.join(self.tmp, "cfg")
         os.environ["HERDR_BURN_DISABLE_CLI"] = "1"
         os.environ.pop("HERDR_BIN_PATH", None)
 

@@ -18,14 +18,14 @@ agent cannot drive a live herdr session.
 | # | Action | Expected | Result |
 |---|--------|----------|--------|
 | 1 | `herdr plugin link .` | plugin loads, manifest validates | |
-| 2 | `herdr plugin action invoke burn.setup` | reporter wired into `~/.claude/settings.json`; a `settings.json.bak.<stamp>` appears | |
+| 2 | `herdr plugin action invoke burn.setup` (Windows: `burn.setup-windows`) | reporter wired into `~/.claude/settings.json`; a `settings.json.bak.<stamp>` appears | |
 | 3 | In two panes, `echo $HERDR_PANE_ID` | two non-empty, distinct ids | |
 | 4 | Start `claude` in both panes; send a message in each | each pane shows a badge (`$X · NK`); the busier pane's number is higher | |
-| 5 | Inspect `$HERDR_PLUGIN_STATE_DIR/panes/` | two JSON files, distinct pane ids | |
-| 6 | Open the workspace overlay (`burn.workspace`) | both panes listed, ranked by burn, correct total; API and quota panes not mixed | |
-| 7 | Open settings (`burn.settings`), switch `mode` to `quota`, save | `config.toml` updated; badges switch to `NN% · NK` on next message | |
+| 5 | Inspect `<state_dir>/panes/` | two JSON files, distinct pane ids | |
+| 6 | `herdr plugin pane open --plugin burn --entrypoint workspace` (Windows: `workspace-windows`) | both panes listed, ranked by burn, correct total; API and quota panes not mixed | |
+| 7 | Same for `--entrypoint settings`; switch `mode` to `quota`, save | `config.toml` updated; badges switch to `NN% · NK` on next message | |
 | 8 | Exceed a pane's `pane_ceiling_usd` | badge gains `!!`; one notification, not one per message | |
-| 9 | `herdr plugin action invoke burn.teardown` | `settings.json` restored (statusLine back to prior value or removed); marker gone | |
+| 9 | `herdr plugin action invoke burn.teardown` (Windows: `burn.teardown-windows`) | `settings.json` restored (statusLine back to prior value or removed); marker gone | |
 | 10 | Diff `~/.claude/settings.json` against the pre-install backup | no unintended drift | |
 
 ## If anything fails

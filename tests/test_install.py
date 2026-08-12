@@ -25,7 +25,7 @@ class InstallTestCase(unittest.TestCase):
         os.environ["USERPROFILE"] = self.tmp
         os.environ.pop("HOMEDRIVE", None)
         os.environ.pop("HOMEPATH", None)
-        os.environ["HERDR_PLUGIN_CONFIG_DIR"] = os.path.join(self.tmp, "cfg")
+        os.environ["HERDR_BURN_CONFIG_DIR"] = os.path.join(self.tmp, "cfg")
 
     def tearDown(self):
         os.environ.clear()
@@ -72,7 +72,7 @@ class InstallTestCase(unittest.TestCase):
         self.assertEqual(s["statusLine"]["command"], inst.reporter_command())
         self.assertEqual(s[inst.MARKER]["wrapped"], "mybar.sh")
         # wrapped command recorded for report.py to tee
-        wrapped_file = os.path.join(os.environ["HERDR_PLUGIN_CONFIG_DIR"], "wrapped.json")
+        wrapped_file = os.path.join(os.environ["HERDR_BURN_CONFIG_DIR"], "wrapped.json")
         self.assertTrue(os.path.isfile(wrapped_file))
 
         inst.uninstall()

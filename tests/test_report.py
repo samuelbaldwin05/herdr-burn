@@ -21,6 +21,64 @@ def cfg(**over):
     return c
 
 
+def agg(api_rows=(), quota_rows=(), total_dollars=None, total_tokens=0):
+    """Build a workspace.aggregate()-shaped dict without touching disk."""
+    return {
+        "api": {
+            "rows": list(api_rows),
+            "total_dollars": total_dollars,
+            "count": len(api_rows),
+        },
+        "quota": {
+            "rows": list(quota_rows),
+            "total_tokens": total_tokens,
+            "count": len(quota_rows),
+        },
+        "stale": 0,
+    }
+
+
+class WorkspaceTokenTestCase(unittest.TestCase):
+    """The workspace-total badge pushed as the $burn_total token."""
+
+    def test_api_only(self):
+        a = agg(api_rows=[{"level": "ok"}, {"level": "ok"}], total_dollars=9.81)
+        self.assertEqual(report.format_workspace_token(a, cfg()), "$9.81 (2)")
+
+    def test_quota_only(self):
+        a = agg(quota_rows=[{"level": "ok"}], total_tokens=2_000_000)
+        self.assertEqual(report.format_workspace_token(a, cfg()), "2.0M (1)")
+
+    def test_api_and_quota_are_never_summed(self):
+        # Dollars and quota tokens are different units: two chunks, not one number.
+        a = agg(
+            api_rows=[{"level": "ok"}],
+            quota_rows=[{"level": "ok"}],
+            total_dollars=1.50,
+            total_tokens=500_000,
+        )
+        self.assertEqual(report.format_workspace_token(a, cfg()), "$1.50 (1) . 500K (1)")
+
+    def test_marker_reflects_worst_pane(self):
+        a = agg(api_rows=[{"level": "ok"}, {"level": "crit"}], total_dollars=12.0)
+        self.assertEqual(report.format_workspace_token(a, cfg()), "!! $12.00 (2)")
+        a = agg(api_rows=[{"level": "warn"}], total_dollars=4.0)
+        self.assertEqual(report.format_workspace_token(a, cfg()), "! $4.00 (1)")
+
+    def test_marker_can_be_disabled(self):
+        a = agg(api_rows=[{"level": "crit"}], total_dollars=12.0)
+        self.assertEqual(
+            report.format_workspace_token(a, cfg(show_markers=False)), "$12.00 (1)"
+        )
+
+    def test_unpriced_total_is_na_not_zero(self):
+        a = agg(api_rows=[{"level": "ok"}], total_dollars=None)
+        self.assertEqual(report.format_workspace_token(a, cfg()), "n/a (1)")
+
+    def test_empty_is_blank_so_caller_clears(self):
+        self.assertEqual(report.format_workspace_token(agg(), cfg()), "")
+
+
 class FormatTestCase(unittest.TestCase):
     def test_humanize_tokens(self):
         self.assertEqual(report.humanize_tokens(0), "0")

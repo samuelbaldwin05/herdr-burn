@@ -1,15 +1,24 @@
-"""Read/write the herdr sidebar agent-row layout for the Claude agent.
+"""Read/write the herdr sidebar row layouts that render our badges.
 
-herdr renders each agent's sidebar entry from row templates under
-``[ui.sidebar.agents.rows_by_agent]`` in the user's ``config.toml``. Each row is
-a list of component ids; built-ins are ``state_icon, state_text, workspace, tab,
-pane, agent, terminal_title, terminal_title_stripped`` and any custom
-metadata token appears as ``$name`` (herdr-burn reports ``$burn``).
+herdr has TWO sidebar lists with separate row templates, fed by two separate
+metadata surfaces (see docs/herdr.md):
 
-This module lets the settings UI toggle which components appear. herdr's config
-has nested tables and arrays-of-arrays that our flat config parser can't handle,
-so we read with ``tomllib`` when available and write by a targeted, backed-up
-text edit of just the ``claude = [...]`` line. Every write is validated with
+* **Agent rows** under ``[ui.sidebar.agents.rows_by_agent]`` render one entry per
+  agent pane. Built-ins: ``state_icon, state_text, workspace, tab, pane, agent,
+  terminal_title, terminal_title_stripped``. Custom *pane* tokens appear as
+  ``$name``; we report ``$burn``.
+* **Space rows** under ``[ui.sidebar.spaces]`` render one entry per workspace.
+  Built-ins: ``state_icon, state_text, workspace, branch, git_status``. Custom
+  *workspace* tokens appear as ``$name``; we report ``$burn_total``.
+
+Pushing a token displays nothing on its own: the matching row template has to
+reference it, and ``herdr config check`` will NOT warn you when it doesn't. That
+silent failure is the reason this module exists rather than a README paragraph
+telling people to hand-edit TOML.
+
+herdr's config has nested tables and arrays-of-arrays that our flat config parser
+can't handle, so we read with ``tomllib`` when available and write by targeted,
+backed-up text edits of just the line we own. Every write is validated with
 ``herdr config check`` by the caller and can be rolled back from the backup.
 """
 from __future__ import annotations
@@ -166,8 +175,26 @@ def apply_and_reload(enabled: List[str]) -> str:
 
 def _replace_claude_line(text: str, claude_line: str) -> str:
     """Return ``text`` with the section's ``claude = ...`` line set to ``claude_line``."""
+    return _replace_key_line(
+        text,
+        SECTION,
+        AGENT,
+        claude_line,
+        "# herdr-burn: which components show in the Claude sidebar entry.",
+    )
+
+
+def _replace_key_line(
+    text: str, header: str, key: str, line: str, comment: str
+) -> str:
+    """Set ``key = ...`` inside ``header`` to ``line``, creating either if missing.
+
+    A targeted text edit rather than a parse/re-emit: herdr's config has nested
+    tables, inline styles, and the user's own comments, and round-tripping it
+    through a writer would lose all of that. We only ever touch the one line we
+    own.
+    """
     lines = text.splitlines()
-    header = "[ui.sidebar.agents.rows_by_agent]"
     hdr_idx = None
     for i, ln in enumerate(lines):
         if ln.strip() == header:
@@ -176,14 +203,10 @@ def _replace_claude_line(text: str, claude_line: str) -> str:
 
     if hdr_idx is None:
         block = [""] if lines and lines[-1].strip() else []
-        block += [
-            "# herdr-burn: which components show in the Claude sidebar entry.",
-            header,
-            claude_line,
-        ]
+        block += [comment, header, line]
         return "\n".join(lines + block) + "\n"
 
-    # Search within the section (until the next table header) for a claude line.
+    # Search within the section (until the next table header) for the key.
     end = len(lines)
     for j in range(hdr_idx + 1, len(lines)):
         if lines[j].lstrip().startswith("["):
@@ -191,10 +214,121 @@ def _replace_claude_line(text: str, claude_line: str) -> str:
             break
     for j in range(hdr_idx + 1, end):
         stripped = lines[j].lstrip()
-        if stripped.startswith(AGENT) and "=" in stripped:
-            key = stripped.split("=", 1)[0].strip()
-            if key == AGENT:
-                lines[j] = claude_line
+        if stripped.startswith(key) and "=" in stripped:
+            if stripped.split("=", 1)[0].strip() == key:
+                lines[j] = line
                 return "\n".join(lines) + "\n"
-    lines.insert(hdr_idx + 1, claude_line)
+    lines.insert(hdr_idx + 1, line)
     return "\n".join(lines) + "\n"
+
+
+# --- space rows: the workspace-total badge ----------------------------------
+
+SPACES_SECTION = "[ui.sidebar.spaces]"
+SPACES_KEY = "rows"
+BURN_TOTAL = "$burn_total"
+
+# herdr's own default space rows. Used as the base when the user has never
+# customized the section, so enabling our badge doesn't silently drop branch and
+# git status off their workspace list.
+DEFAULT_SPACE_ROWS: List[List[str]] = [
+    ["state_icon", "workspace"],
+    ["branch", "git_status"],
+]
+
+
+def compose_space_rows(rows: List[List[str]], enabled: bool) -> List[List[str]]:
+    """Add or remove ``$burn_total`` in ``rows`` (pure).
+
+    The badge gets its own trailing row: space rows are narrow and the total can
+    be wide (``!! $9.81 (4)``), so sharing a line with ``branch`` truncates.
+    Empty rows are dropped so removing the badge doesn't leave a blank line.
+    """
+    stripped = [[c for c in row if c != BURN_TOTAL] for row in rows]
+    out = [row for row in stripped if row]
+    if enabled:
+        out.append([BURN_TOTAL])
+    return out
+
+
+def serialize_space_rows(rows: List[List[str]]) -> str:
+    """Render space rows as a TOML ``rows = [[...]]`` line (pure)."""
+    inner = ", ".join(
+        "[" + ", ".join('"{}"'.format(c) for c in row) + "]" for row in rows
+    )
+    return "{} = [{}]".format(SPACES_KEY, inner)
+
+
+def read_space_rows(path: Optional[str] = None) -> List[List[str]]:
+    """Current space rows, falling back to herdr's defaults when unset."""
+    if path is None:
+        path = herdr_config_path()
+    if tomllib is None:
+        return [list(r) for r in DEFAULT_SPACE_ROWS]
+    try:
+        with open(path, "rb") as fh:
+            data = tomllib.load(fh)
+    except (OSError, ValueError):
+        return [list(r) for r in DEFAULT_SPACE_ROWS]
+    try:
+        rows = data["ui"]["sidebar"]["spaces"][SPACES_KEY]
+    except (KeyError, TypeError):
+        return [list(r) for r in DEFAULT_SPACE_ROWS]
+    if isinstance(rows, list):
+        return [list(r) for r in rows if isinstance(r, list)]
+    return [list(r) for r in DEFAULT_SPACE_ROWS]
+
+
+def space_burn_enabled(path: Optional[str] = None) -> bool:
+    """True when a space row already references ``$burn_total``."""
+    return any(BURN_TOTAL in row for row in read_space_rows(path))
+
+
+def write_space_burn(enabled: bool, path: Optional[str] = None) -> str:
+    """Add/remove the ``$burn_total`` space row. Returns the backup path."""
+    if path is None:
+        path = herdr_config_path()
+    line = serialize_space_rows(compose_space_rows(read_space_rows(path), enabled))
+
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            text = fh.read()
+    except FileNotFoundError:
+        text = ""
+
+    backup = ""
+    if text:
+        backup = "{}.bak.{}".format(path, time.strftime("%Y%m%d-%H%M%S"))
+        shutil.copy2(path, backup)
+
+    new_text = _replace_key_line(
+        text,
+        SPACES_SECTION,
+        SPACES_KEY,
+        line,
+        "# herdr-burn: workspace-total badge on the workspace list.",
+    )
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write(new_text)
+    os.replace(tmp, path)
+    return backup
+
+
+def apply_space_burn(enabled: bool) -> str:
+    """Write the space rows, validate with herdr, reload, roll back if rejected."""
+    import herdr  # local import: herdr_config stays importable without herdr
+
+    backup = write_space_burn(enabled)
+    check = herdr.config_check()
+    if check is None:
+        return "wrote space rows (herdr CLI not found - reload herdr manually)"
+    if "ok" in check.lower() and "error" not in check.lower():
+        if herdr.reload_config():
+            return "wrote space rows and reloaded herdr"
+        return "wrote space rows (config valid; reload failed - applies next launch)"
+    if backup and os.path.isfile(backup):
+        shutil.copy2(backup, herdr_config_path())
+        return "herdr REJECTED the config; rolled back to {}\n{}".format(backup, check)
+    return "herdr rejected the config and no backup existed:\n{}".format(check)

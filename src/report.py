@@ -12,8 +12,9 @@ On each run we:
   2. format a compact token (``$1.42 · 340K`` in API mode, ``42% · 340K`` in quota
      mode), applying warn/crit markers against the configured thresholds,
   3. push that token onto the pane with ``herdr pane report-metadata`` (only when
-     ``$HERDR_PANE_ID`` is set), and write a per-pane state file the workspace
-     overlay reads,
+     ``$HERDR_PANE_ID`` is set), write a per-pane state file the workspace
+     overlay reads, and re-sum this workspace's panes into a ``burn_total``
+     workspace token (only when ``$HERDR_WORKSPACE_ID`` is set),
   4. print a status line to stdout — the wrapped original statusLine's output when
      one was recorded at install, otherwise our own token.
 
@@ -36,6 +37,7 @@ import config  # noqa: E402
 import cost  # noqa: E402
 import herdr  # noqa: E402
 import parse  # noqa: E402
+import workspace as overlay  # noqa: E402  (aggregation shared with the overlay pane)
 
 _WRAPPED_FILENAME = "wrapped.json"
 
@@ -217,6 +219,39 @@ def format_token(report: Dict[str, Any], cfg: Dict[str, Any]) -> str:
     return prefix + " . ".join(parts)
 
 
+def format_workspace_token(agg: Dict[str, Any], cfg: Dict[str, Any]) -> str:
+    """Assemble the workspace-total badge from an aggregate. ASCII-only.
+
+    API and quota panes are NEVER summed together (dollars and quota-percent are
+    different units), so each mode contributes its own ``total (count)`` chunk
+    and the two are shown side by side. Returns "" when nothing is live, which
+    the caller turns into a token clear rather than an empty badge.
+    """
+    parts = []
+    api = agg.get("api", {})
+    if api.get("count"):
+        parts.append(
+            "{} ({})".format(fmt_dollars(api.get("total_dollars")), api["count"])
+        )
+    quota = agg.get("quota", {})
+    if quota.get("count"):
+        parts.append(
+            "{} ({})".format(humanize_tokens(quota.get("total_tokens")), quota["count"])
+        )
+    if not parts:
+        return ""
+    prefix = ""
+    if cfg.get("show_markers", True):
+        rows = list(api.get("rows", [])) + list(quota.get("rows", []))
+        worst = "ok"
+        order = {"ok": 0, "warn": 1, "crit": 2}
+        for row in rows:
+            if order.get(row.get("level", "ok"), 0) > order[worst]:
+                worst = row.get("level", "ok")
+        prefix = {"crit": "!! ", "warn": "! ", "ok": ""}[worst]
+    return prefix + " . ".join(parts)
+
+
 def last_context(records: List[dict]) -> (int, Optional[str]):
     """Prompt-side token count and model of the most recent record.
 
@@ -297,6 +332,7 @@ def write_state(report: Dict[str, Any], payload: Dict[str, Any]) -> Optional[str
     record.update(
         {
             "pane_id": herdr.pane_id(),
+            "workspace_id": herdr.workspace_id(),
             "session_id": payload.get("session_id"),
             "cwd": payload.get("cwd") or payload.get("workspace", {}).get("current_dir")
             if isinstance(payload.get("workspace"), dict)
@@ -318,6 +354,37 @@ def write_state(report: Dict[str, Any], payload: Dict[str, Any]) -> Optional[str
 
 def _safe_filename(name: str) -> str:
     return "".join(c if c.isalnum() or c in "-_." else "_" for c in str(name))
+
+
+def push_workspace_badge(cfg: Dict[str, Any]) -> Optional[str]:
+    """Aggregate this workspace's panes and push the total to herdr. Best effort.
+
+    Runs right after this pane's own state file is written, so the sum always
+    includes the message that just landed. Only panes stamped with OUR
+    ``HERDR_WORKSPACE_ID`` count: a second herdr workspace gets its own badge,
+    and pane files written outside herdr (no workspace id) are ignored rather
+    than silently folded into someone's total.
+
+    Returns the pushed token, or None when there is nothing to push.
+    """
+    if not cfg.get("show_workspace_badge", True):
+        return None
+    wid = herdr.workspace_id()
+    if not wid:
+        return None
+    panes_dir = os.path.join(config.state_dir(), "panes")
+    reports = [
+        r for r in overlay.load_pane_reports(panes_dir) if r.get("workspace_id") == wid
+    ]
+    agg = overlay.aggregate(
+        reports, time.time(), int(cfg.get("stale_after_ms", 60000))
+    )
+    token = format_workspace_token(agg, cfg)
+    if token:
+        herdr.report_workspace_metadata(wid, "burn_total", token)
+    else:
+        herdr.clear_workspace_metadata(wid, "burn_total")
+    return token or None
 
 
 def maybe_notify(report: Dict[str, Any], prev_level: Optional[str], cfg) -> None:
@@ -407,6 +474,7 @@ def main() -> int:
             herdr.report_metadata(pid, "burn", token)
         maybe_notify(report, prev_level, cfg)
         write_state(report, payload)
+        push_workspace_badge(cfg)
 
         inner = wrapped_command()
         if inner:

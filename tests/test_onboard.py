@@ -29,8 +29,8 @@ class OnboardTestCase(unittest.TestCase):
         os.environ.pop("HOMEDRIVE", None)
         os.environ.pop("HOMEPATH", None)
         os.environ["APPDATA"] = os.path.join(self.tmp, "AppData", "Roaming")
-        os.environ["HERDR_PLUGIN_CONFIG_DIR"] = os.path.join(self.tmp, "cfg")
-        os.environ["HERDR_PLUGIN_STATE_DIR"] = os.path.join(self.tmp, "state")
+        os.environ["HERDR_BURN_CONFIG_DIR"] = os.path.join(self.tmp, "cfg")
+        os.environ["HERDR_BURN_STATE_DIR"] = os.path.join(self.tmp, "state")
         os.environ["HERDR_BURN_DISABLE_CLI"] = "1"  # no real herdr calls
         os.environ.pop("HERDR_BIN_PATH", None)
         os.environ.pop("HERDR_PANE_ID", None)
@@ -71,23 +71,38 @@ class OnboardTestCase(unittest.TestCase):
         self.assertIn(inst.MARKER, self._settings())
         # $burn added to the sidebar without dropping existing components
         text = self._herdr_text()
-        self.assertIn("$burn", text)
+        self.assertIn('"$burn"', text)
         self.assertIn("state_icon", text)
         self.assertIn('name = "catppuccin"', text)  # unrelated config preserved
 
+    def test_setup_wires_workspace_total_row(self):
+        # The two badges live in different sidebar sections and must both land.
+        self._run(onboard.setup)
+        text = self._herdr_text()
+        self.assertIn("[ui.sidebar.spaces]", text)
+        self.assertIn('"$burn_total"', text)
+        # herdr's default space components are preserved, not replaced
+        self.assertIn('"branch"', text)
+        self.assertIn('"git_status"', text)
+
     def test_setup_is_idempotent(self):
         self._run(onboard.setup)
-        first = self._herdr_text()
         rc, _ = self._run(onboard.setup)  # second run
         self.assertEqual(rc, 0)
-        self.assertEqual(self._herdr_text().count("$burn"), 1)  # not doubled
+        text = self._herdr_text()
+        # quoted forms: bare "$burn" is a substring of "$burn_total"
+        self.assertEqual(text.count('"$burn"'), 1)
+        self.assertEqual(text.count('"$burn_total"'), 1)
 
     def test_teardown_reverses_setup(self):
         self._run(onboard.setup)
         rc, _ = self._run(onboard.teardown)
         self.assertEqual(rc, 0)
         self.assertNotIn(inst.MARKER, self._settings())
-        self.assertNotIn("$burn", self._herdr_text())
+        text = self._herdr_text()
+        self.assertNotIn('"$burn"', text)
+        self.assertNotIn('"$burn_total"', text)
+        self.assertIn('"branch"', text)  # user's other space components survive
 
     def test_setup_aborts_without_claude(self):
         import shutil

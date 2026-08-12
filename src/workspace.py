@@ -2,7 +2,7 @@
 
 No single-session tool can show this: it sums every pane and ranks them by burn.
 Each ``report.py`` run writes its pane's latest report to
-``$HERDR_PLUGIN_STATE_DIR/panes/<key>.json``; this overlay reads that directory,
+``<state_dir>/panes/<key>.json``; this overlay reads that directory,
 drops stale entries, groups by cost mode, and ranks. API panes and quota panes are
 NEVER summed together — dollars and quota-percent are different units — so each
 mode gets its own ranked block and subtotal.

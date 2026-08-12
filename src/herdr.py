@@ -7,13 +7,18 @@ the environment (e.g. Claude Code running outside a herdr pane), or a subcommand
 is unavailable, the function returns a falsy value instead of raising. A status
 line reporter must never crash Claude Code, so callers rely on that contract.
 
-Verified command shape (README / build plan):
+herdr exposes TWO display-only metadata surfaces, and they feed two different
+sidebar lists (see docs/herdr.md):
 
-    <HERDR_BIN_PATH> pane report-metadata --token <text> --ttl-ms <n>
+    herdr pane      report-metadata <PANE_ID>      --source <ID> --token N=V
+    herdr workspace report-metadata <WORKSPACE_ID> --source <ID> --token N=V
 
-``notify`` and ``list_panes`` use the natural subcommand names but are NOT yet
-verified against a live herdr; they degrade silently and the workspace overlay
-does not depend on them (it reads the per-pane state files instead).
+Pane tokens render in the agent rows (``[ui.sidebar.agents]``); workspace tokens
+render in the space rows (``[ui.sidebar.spaces]``). We push ``burn`` to the pane
+and ``burn_total`` to the workspace. Pushing alone displays nothing: a row
+template must reference the token as ``$name``.
+
+Verified against herdr 0.8.0-preview.2026-08-04.
 """
 from __future__ import annotations
 
@@ -42,6 +47,16 @@ def pane_id() -> Optional[str]:
     return os.environ.get("HERDR_PANE_ID")
 
 
+def workspace_id() -> Optional[str]:
+    """The current workspace's id (e.g. ``w1``).
+
+    Injected into every herdr-managed pane alongside ``HERDR_PANE_ID``, so the
+    statusLine reporter sees it for free. Note this is NOT one of the
+    ``HERDR_PLUGIN_*`` variables, which only plugin-spawned processes get.
+    """
+    return os.environ.get("HERDR_WORKSPACE_ID")
+
+
 def _run(args: List[str], timeout: float = 5.0) -> Optional[subprocess.CompletedProcess]:
     b = bin_path()
     if not b:
@@ -59,37 +74,53 @@ def _run(args: List[str], timeout: float = 5.0) -> Optional[subprocess.Completed
         return None
 
 
-def report_metadata(pane_id: str, name: str, value: str, source: str = "burn") -> bool:
-    """Push a display-only metadata token onto ``pane_id``. True on clean exit.
+def _metadata(
+    scope: str, target: str, name: str, value: Optional[str], source: str
+) -> bool:
+    """Push or clear one metadata token on a pane or workspace. True on clean exit.
 
-    Verified command shape against herdr 0.8.0-preview.2026-08-04:
-
-        herdr pane report-metadata <PANE_ID> --source <ID> --token NAME=VALUE
-
-    The PANE_ID is a leading positional (NOT a flag), ``--source`` is required,
-    the token is a single ``NAME=VALUE`` pair, and there is no ``--ttl-ms``. The
-    sidebar renders the value only where a row template references ``$<name>``.
+    ``scope`` is ``pane`` or ``workspace``; both take the id as a leading
+    positional (NOT a flag) and require ``--source``. ``value=None`` clears.
     """
-    proc = _run(
-        [
-            "pane",
-            "report-metadata",
-            pane_id,
-            "--source",
-            source,
-            "--token",
-            "{}={}".format(name, value),
-        ]
-    )
+    args = [scope, "report-metadata", target, "--source", source]
+    if value is None:
+        args += ["--clear-token", name]
+    else:
+        args += ["--token", "{}={}".format(name, value)]
+    proc = _run(args)
     return bool(proc and proc.returncode == 0)
+
+
+def report_metadata(pane_id: str, name: str, value: str, source: str = "burn") -> bool:
+    """Push a display-only metadata token onto ``pane_id``.
+
+    Renders only where an agent row template references ``$<name>``.
+    """
+    return _metadata("pane", pane_id, name, value, source)
 
 
 def clear_metadata(pane_id: str, name: str, source: str = "burn") -> bool:
     """Remove a previously reported token from ``pane_id``."""
-    proc = _run(
-        ["pane", "report-metadata", pane_id, "--source", source, "--clear-token", name]
-    )
-    return bool(proc and proc.returncode == 0)
+    return _metadata("pane", pane_id, name, None, source)
+
+
+def report_workspace_metadata(
+    workspace_id: str, name: str, value: str, source: str = "burn"
+) -> bool:
+    """Push a display-only metadata token onto ``workspace_id``.
+
+    Renders only where a SPACE row template (``[ui.sidebar.spaces]``) references
+    ``$<name>``. This is the workspace-total badge, the one thing no
+    single-session tool can show.
+    """
+    return _metadata("workspace", workspace_id, name, value, source)
+
+
+def clear_workspace_metadata(
+    workspace_id: str, name: str, source: str = "burn"
+) -> bool:
+    """Remove a previously reported token from ``workspace_id``."""
+    return _metadata("workspace", workspace_id, name, None, source)
 
 
 def notify(message: str, level: str = "warn") -> bool:
@@ -133,11 +164,27 @@ def pane_tokens(pane_id: str) -> Optional[dict]:
     return tokens if isinstance(tokens, dict) else None
 
 
+def workspace_tokens(workspace_id: str) -> Optional[dict]:
+    """The metadata tokens currently on ``workspace_id``, or None. Best effort."""
+    proc = _run(["workspace", "get", workspace_id])
+    if not proc or proc.returncode != 0 or not proc.stdout:
+        return None
+    try:
+        data = json.loads(proc.stdout.decode("utf-8", "replace"))
+    except Exception:
+        return None
+    ws = data.get("result", {}).get("workspace", {}) if isinstance(data, dict) else {}
+    tokens = ws.get("tokens")
+    return tokens if isinstance(tokens, dict) else None
+
+
 def list_panes() -> Optional[list]:
     """Return a list of pane dicts if herdr can enumerate them, else None.
 
-    Tries a ``--json`` listing; tolerant of both a bare array and a
-    ``{"panes": [...]}`` envelope. Unverified against a live herdr.
+    ``herdr pane list`` exists and already returns JSON by default; the
+    ``--json`` flag itself is unverified, hence the tolerant parsing of both a
+    bare array and a ``{"panes": [...]}`` envelope. Nothing depends on this: the
+    overlay reads the per-pane state files instead.
     """
     proc = _run(["pane", "list", "--json"])
     if not proc or proc.returncode != 0 or not proc.stdout:

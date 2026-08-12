@@ -25,6 +25,7 @@ sys.path.insert(0, _SRC)
 
 import config  # noqa: E402
 import install_statusline as inst  # noqa: E402
+import report  # noqa: E402
 import workspace  # noqa: E402
 
 FIXTURES = os.path.join(_HERE, "fixtures")
@@ -37,13 +38,13 @@ class EndToEndTestCase(unittest.TestCase):
         self.tmp = tempfile.mkdtemp()
         self.cfg_dir = os.path.join(self.tmp, "cfg")
         self.state_dir = os.path.join(self.tmp, "state")
-        # Redirect ~ (Claude settings) and the herdr-injected dirs at temp paths.
+        # Redirect ~ (Claude settings) and our own config/state dirs at temp paths.
         os.environ["HOME"] = self.tmp
         os.environ["USERPROFILE"] = self.tmp
         os.environ.pop("HOMEDRIVE", None)
         os.environ.pop("HOMEPATH", None)
-        os.environ["HERDR_PLUGIN_CONFIG_DIR"] = self.cfg_dir
-        os.environ["HERDR_PLUGIN_STATE_DIR"] = self.state_dir
+        os.environ["HERDR_BURN_CONFIG_DIR"] = self.cfg_dir
+        os.environ["HERDR_BURN_STATE_DIR"] = self.state_dir
         # No live herdr: pane push must be a silent no-op.
         os.environ.pop("HERDR_BIN_PATH", None)
         os.environ.pop("HERDR_PANE_ID", None)
@@ -52,10 +53,14 @@ class EndToEndTestCase(unittest.TestCase):
         os.environ.clear()
         os.environ.update(self._env)
 
-    def _run_report(self, pane_id, fixture, cwd):
+    def _run_report(self, pane_id, fixture, cwd, workspace_id=None):
         env = dict(os.environ)
         env["HERDR_PANE_ID"] = pane_id
         env["HERDR_BURN_DISABLE_CLI"] = "1"  # keep hermetic: no real herdr calls
+        if workspace_id:
+            env["HERDR_WORKSPACE_ID"] = workspace_id
+        else:
+            env.pop("HERDR_WORKSPACE_ID", None)
         payload = {
             "session_id": "s-" + pane_id,
             "transcript_path": os.path.join(FIXTURES, fixture),
@@ -121,6 +126,42 @@ class EndToEndTestCase(unittest.TestCase):
             restored = json.load(fh)
         self.assertNotIn(inst.MARKER, restored)
         self.assertNotIn("statusLine", restored)
+
+    def test_workspace_totals_are_scoped_per_workspace(self):
+        """Panes are summed per workspace, and unscoped panes never fold in.
+
+        The badge herdr renders on the workspace list comes from summing only the
+        panes stamped with that workspace's id. If this scoping breaks, one
+        workspace's total silently includes another's spend, which is worse than
+        showing nothing.
+        """
+        self._run_report("paneA", "normal.jsonl", "/proj/alpha", workspace_id="w1")
+        self._run_report("paneB", "cache_heavy.jsonl", "/proj/beta", workspace_id="w1")
+        self._run_report("paneC", "normal.jsonl", "/proj/gamma", workspace_id="w2")
+        self._run_report("paneD", "normal.jsonl", "/proj/delta")  # outside herdr
+
+        panes_dir = os.path.join(self.state_dir, "panes")
+        reports = workspace.load_pane_reports(panes_dir)
+        self.assertEqual(len(reports), 4)
+        now = _now(reports)
+
+        def total_for(wid):
+            scoped = [r for r in reports if r.get("workspace_id") == wid]
+            agg = workspace.aggregate(scoped, now=now, stale_after_ms=10_000_000)
+            return agg, report.format_workspace_token(agg, config.DEFAULTS)
+
+        agg1, token1 = total_for("w1")
+        self.assertEqual(agg1["api"]["count"], 2)
+        self.assertAlmostEqual(agg1["api"]["total_dollars"], 0.055 + 9.753, places=6)
+        self.assertEqual(token1, "!! $9.81 (2)")  # paneB is over the ceiling
+
+        agg2, token2 = total_for("w2")
+        self.assertEqual(agg2["api"]["count"], 1)
+        self.assertEqual(token2, "$0.055 (1)")
+
+        # The unscoped pane belongs to neither total.
+        self.assertNotIn("paneD", [r["label"] for r in agg1["api"]["rows"]])
+        self.assertNotIn("paneD", [r["label"] for r in agg2["api"]["rows"]])
 
 
 def _now(reports):

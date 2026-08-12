@@ -1,9 +1,23 @@
 """herdr-burn configuration: load / save / defaults, plus path helpers.
 
-The config is a small, FLAT TOML table under ``$HERDR_PLUGIN_CONFIG_DIR`` (herdr
-injects that dir at runtime). Runtime state (per-pane reports) lives under
-``$HERDR_PLUGIN_STATE_DIR``. Neither is ever written into ``$HERDR_PLUGIN_ROOT``
-(a managed checkout replaced on reinstall).
+The config is a small, FLAT TOML table; runtime state (per-pane reports) lives
+beside it. Both default to ``~/.herdr-burn`` and are never written into the
+plugin root (a managed checkout replaced on reinstall).
+
+WHY NOT ``$HERDR_PLUGIN_CONFIG_DIR`` / ``$HERDR_PLUGIN_STATE_DIR``: herdr injects
+those only into processes it spawns from the plugin manifest. Our two halves are
+not both such processes. ``report.py`` runs as Claude Code's ``statusLine`` hook,
+which lives in a herdr *pane* and so sees only the pane-level variables
+(``HERDR_PANE_ID`` and friends); ``workspace.py`` runs as a plugin pane and sees
+both tiers. Honoring the plugin dirs therefore made the writer and the reader
+resolve DIFFERENT directories: the reporter wrote to ``~/.herdr-burn/state``
+while the overlay read an empty ``%LOCALAPPDATA%\\herdr\\plugins\\burn`` and
+rendered "No active panes reporting yet." A fixed per-user location is the only
+thing both halves can agree on without herdr's help. See docs/herdr.md.
+
+``$HERDR_BURN_CONFIG_DIR`` / ``$HERDR_BURN_STATE_DIR`` override the defaults.
+They are ours, so they apply uniformly to every entry point; tests use them for
+isolation.
 
 TOML parsing must work on Python 3.8+, where ``tomllib`` does not exist. We keep
 the schema flat (top-level ``key = value`` only) so a tiny built-in reader/writer
@@ -33,6 +47,7 @@ DEFAULTS: Dict[str, Any] = {
     "show_context_pct": False,      # e.g. ctx 34%  (share of the model context window)
     "show_plan_pct": False,         # e.g. plan 42% (share of your Max/Pro session limit)
     "show_markers": True,           # prefix "!"/"!!" when warn/crit thresholds are crossed
+    "show_workspace_badge": True,   # push the workspace-total token ($burn_total) to herdr
     # --- thresholds & inputs -------------------------------------------------
     "pane_ceiling_usd": 5.0,        # per-pane dollar ceiling (drives warn/crit on $)
     "warn_ratio": 0.75,             # fraction of a ceiling/limit -> warn marker
@@ -79,21 +94,19 @@ def apply_mode_preset(cfg: Dict[str, Any]) -> Dict[str, Any]:
 VALID_MODES = ("api", "quota", "auto")
 
 
-def config_dir() -> str:
-    """Directory the user-editable config lives in (herdr injects this)."""
-    env = os.environ.get("HERDR_PLUGIN_CONFIG_DIR")
-    if env:
-        return env
-    # Standalone / test fallback: a stable per-user dir, never the plugin root.
+def base_dir() -> str:
+    """Root for everything we own. Stable across every entry point."""
     return os.path.join(os.path.expanduser("~"), ".herdr-burn")
 
 
+def config_dir() -> str:
+    """Directory the user-editable config lives in."""
+    return os.environ.get("HERDR_BURN_CONFIG_DIR") or base_dir()
+
+
 def state_dir() -> str:
-    """Directory for runtime state such as per-pane reports (herdr injects this)."""
-    env = os.environ.get("HERDR_PLUGIN_STATE_DIR")
-    if env:
-        return env
-    return os.path.join(os.path.expanduser("~"), ".herdr-burn", "state")
+    """Directory for runtime state such as per-pane reports."""
+    return os.environ.get("HERDR_BURN_STATE_DIR") or os.path.join(base_dir(), "state")
 
 
 def config_path() -> str:

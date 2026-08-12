@@ -32,7 +32,7 @@ demonstrate the mechanism without herdr or Claude:
 
 - Feeding two payloads with different `transcript_path` values while setting two
   different `HERDR_PANE_ID`s produces **two** separate files under
-  `$HERDR_PLUGIN_STATE_DIR/panes/` (`paneA.json`, `paneB.json`), each with the
+  `<state_dir>/panes/` (`paneA.json`, `paneB.json`), each with the
   cost of its own transcript.
 - The workspace overlay reads those files, keeps the two panes separate, ranks
   them by burn, and never sums across cost modes.
@@ -40,7 +40,7 @@ demonstrate the mechanism without herdr or Claude:
 Reproduce:
 
 ```
-HERDR_PLUGIN_CONFIG_DIR=<tmp>/cfg HERDR_PLUGIN_STATE_DIR=<tmp>/state
+HERDR_BURN_CONFIG_DIR=<tmp>/cfg HERDR_BURN_STATE_DIR=<tmp>/state
 echo '{"session_id":"s-normal","transcript_path":"<repo>/tests/fixtures/normal.jsonl","cwd":"C:\\proj\\alpha"}' \
   | HERDR_PANE_ID=paneA python src/report.py         # -> $0.055 . 3K
 echo '{"session_id":"s-cache","transcript_path":"<repo>/tests/fixtures/cache_heavy.jsonl","cwd":"C:\\proj\\beta"}' \
@@ -62,7 +62,7 @@ To confirm, with the plugin installed (`burn.setup`):
 2. In each pane run: `echo $HERDR_PANE_ID` — confirm they differ and are non-empty.
 3. Send a message in each; confirm each pane's badge reflects *its own* session
    (the more expensive session shows the higher number), and that
-   `$HERDR_PLUGIN_STATE_DIR/panes/` contains two files with different ids.
+   `<state_dir>/panes/` contains two files with different ids.
 
 **If `HERDR_PANE_ID` is empty or identical across panes inside the reporter, STOP
 and report** — do not paper over it with a heuristic. As of this milestone the
