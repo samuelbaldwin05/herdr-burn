@@ -5,49 +5,75 @@
 # and README.md for the design.
 #
 # NOTE on keybindings: herdr plugins CANNOT declare key bindings in this manifest.
-# Keys are bound by the user in their herdr config.toml, e.g.
+# Keys are bound by the user in their herdr config.toml. Actions bind directly:
 #
 #   [[keys.command]]
 #   key = "prefix+b"
 #   type = "plugin_action"
-#   command = "burn.settings-open"
-#   description = "herdr-burn: settings"
+#   command = "burn.setup"
+#   description = "herdr-burn: install reporter"
 #
-# The README documents the recommended bindings. This manifest only declares the
-# actions/panes those bindings target.
+# Panes are not actions and there is no "plugin_pane" keybind type, so bind them
+# through the CLI with type = "shell". The README documents both. This manifest
+# only declares the targets.
 
 id = "burn"
 name = "herdr-burn"
 version = "0.1.0"
 description = "Live Claude Code cost/quota per pane, with a workspace-total burn overlay."
 
-# Set to the running preview line this was verified against. Prerelease semver: an
-# installed "0.8.0-preview.<date>" satisfies ">= 0.8.0-preview", and any stable
-# 0.8.0+ satisfies it too. Do NOT bump to "0.8.0" — that would REJECT the very
-# preview builds this was verified on (0.8.0 > 0.8.0-preview in semver).
-min_herdr_version = "0.8.0-preview"
+# Must be plain semver — herdr rejects a prerelease string here with
+# `invalid_plugin_min_herdr_version` ("must be a semantic version like 0.8.0"),
+# so "0.8.0-preview" makes the plugin uninstallable. "0.8.0" does NOT lock out
+# the preview line: 0.8.0-preview.2026-08-04 accepts this manifest (verified by
+# linking it on that build).
+min_herdr_version = "0.8.0"
 
 platforms = ["linux", "macos", "windows"]
 
+# Every entrypoint below is declared twice, because there is no interpreter name
+# that exists on all three platforms: macOS 12.3+ and most Linux ship `python3`
+# with no `python`, while the Windows python.org installer ships `python` with no
+# `python3`. herdr honours item-level `platforms`, but it rejects two entries
+# that share an `id` (`duplicate_plugin_action_id`), so the Windows variants take
+# a `-windows` suffix. Unix keeps the unsuffixed id. Both halves of a pair stay
+# visible in `herdr plugin action list`; herdr enforces `platforms` at invoke
+# time, refusing the off-platform one with `platform_unsupported`.
+
 # --- Actions -----------------------------------------------------------------
 # Invoked via `herdr plugin action invoke burn.<id>` or a user key binding.
-# Commands are argv arrays (no shell expansion). Filled in at Milestone 3.
+# Commands are argv arrays (no shell expansion).
 
 [[actions]]
 id = "setup"
 title = "herdr-burn: install statusLine reporter"
 contexts = ["workspace"]
+platforms = ["linux", "macos"]
+command = ["python3", "src/install_statusline.py", "install"]
+
+[[actions]]
+id = "setup-windows"
+title = "herdr-burn: install statusLine reporter"
+contexts = ["workspace"]
+platforms = ["windows"]
 command = ["python", "src/install_statusline.py", "install"]
 
 [[actions]]
 id = "teardown"
 title = "herdr-burn: uninstall statusLine reporter"
 contexts = ["workspace"]
+platforms = ["linux", "macos"]
+command = ["python3", "src/install_statusline.py", "uninstall"]
+
+[[actions]]
+id = "teardown-windows"
+title = "herdr-burn: uninstall statusLine reporter"
+contexts = ["workspace"]
+platforms = ["windows"]
 command = ["python", "src/install_statusline.py", "uninstall"]
 
 # --- Panes -------------------------------------------------------------------
 # Terminal UI entrypoints. `id` here is the entrypoint id (HERDR_PLUGIN_ENTRYPOINT_ID).
-# Filled in at Milestones 4 (settings) and 5 (overlay).
 
 [[panes]]
 id = "settings"
@@ -55,10 +81,28 @@ title = "herdr-burn settings"
 placement = "popup"
 width = "70%"
 height = "60%"
+platforms = ["linux", "macos"]
+command = ["python3", "src/settings_tui.py"]
+
+[[panes]]
+id = "settings-windows"
+title = "herdr-burn settings"
+placement = "popup"
+width = "70%"
+height = "60%"
+platforms = ["windows"]
 command = ["python", "src/settings_tui.py"]
 
 [[panes]]
 id = "workspace"
 title = "herdr-burn workspace total"
 placement = "overlay"
+platforms = ["linux", "macos"]
+command = ["python3", "src/workspace.py"]
+
+[[panes]]
+id = "workspace-windows"
+title = "herdr-burn workspace total"
+placement = "overlay"
+platforms = ["windows"]
 command = ["python", "src/workspace.py"]

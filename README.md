@@ -51,30 +51,41 @@ Declare-and-BYO — herdr does **not** install these:
 
 ## Install
 
-> **herdr `0.8.0-preview` has no third-party plugin loader.** The
-> `herdr plugin install/link` and `herdr plugin action invoke` commands the
-> earlier drafts assumed do not exist in this build. Installation is manual until
-> a plugin API ships. `herdr-plugin.toml` is retained for a future loader.
-
-**1. Clone the repo:**
+**1. Install the plugin:**
 
 ```
-git clone https://github.com/samuelbaldwin05/herdr-burn
-cd herdr-burn
+herdr plugin install samuelbaldwin05/herdr-burn
 ```
+
+That clones the repo into herdr's managed plugin directory and registers it. To
+work from your own checkout instead, use `herdr plugin link .`.
 
 **2. Run setup** — one command does everything (no manual TOML editing):
 
 ```
-python src/cli.py setup
-# or add the repo's bin/ to PATH and run:  herdr-burn setup
+herdr plugin action invoke burn.setup            # Linux / macOS
+herdr plugin action invoke burn.setup-windows    # Windows
 ```
 
-`setup` (a) wires `src/report.py` into Claude Code's `statusLine` — backing up
-`~/.claude/settings.json` first — so each pane's badge recomputes on every
-assistant message, and (b) programmatically adds the `$burn` row to your herdr
-`config.toml`, validates it with `herdr config check`, and reloads the server
-(rolling back if herdr rejects it). It is idempotent.
+Every entrypoint is declared twice because no interpreter name exists on all
+three platforms: macOS and most Linux ship `python3` with no `python`, Windows
+ships `python` with no `python3`. herdr rejects two entrypoints sharing an id, so
+the Windows variants carry a `-windows` suffix. Invoking the wrong one is
+harmless: herdr refuses it with `platform_unsupported`.
+
+Prefer to skip the plugin loader entirely? Clone and call the CLI directly:
+
+```
+git clone https://github.com/samuelbaldwin05/herdr-burn
+cd herdr-burn
+python src/cli.py setup
+```
+
+Either route runs the same code. `setup` (a) wires `src/report.py` into Claude
+Code's `statusLine` — backing up `~/.claude/settings.json` first — so each pane's
+badge recomputes on every assistant message, and (b) programmatically adds the
+`$burn` row to your herdr `config.toml`, validates it with `herdr config check`,
+and reloads the server (rolling back if herdr rejects it). It is idempotent.
 
 **3. Open a NEW Claude pane.** Claude reads its `statusLine` setting at session
 start, so the badge appears in newly-started sessions.
@@ -89,6 +100,34 @@ herdr-burn --update-rates    # refresh pricing/context (opt-in; see below)
 ```
 
 (Use `python src/cli.py <command>` if `bin/` isn't on your PATH.)
+
+The two panes open through herdr (append `-windows` to the entrypoint on
+Windows):
+
+```
+herdr plugin pane open --plugin burn --entrypoint workspace   # total overlay
+herdr plugin pane open --plugin burn --entrypoint settings    # settings popup
+```
+
+### Key bindings
+
+Plugins cannot declare key bindings, so add them to your own herdr
+`config.toml`. Actions bind directly; panes are not actions and herdr has no
+`plugin_pane` keybind type, so open those through the CLI with `type = "shell"`:
+
+```toml
+[[keys.command]]
+key = "prefix+b"
+type = "plugin_action"
+command = "burn.setup"          # burn.setup-windows on Windows
+description = "herdr-burn: install reporter"
+
+[[keys.command]]
+key = "prefix+$"
+type = "shell"
+command = "herdr plugin pane open --plugin burn --entrypoint workspace"
+description = "herdr-burn: workspace total"
+```
 
 ## Verified herdr CLI facts (0.8.0-preview.2026-08-04)
 
